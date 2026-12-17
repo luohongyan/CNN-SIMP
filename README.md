@@ -69,10 +69,5 @@ After installing the full requirements, run the numerical checks from the extrac
 ```bash
 python -m unittest discover -s tests -v
 ```
-
 The tests check the physics and density mappings on small problems. They run independently of the full optimization examples.
 
-## Method background
-
-- Pan et al. [Design of small-scale gradient coils in magnetic resonance imaging by using the topology optimization method](https://doi.org/10.1088/1674-1056/27/5/050201). *Chinese Physics B* 27, 050201 (2018).
-- Hoyer, Sohl-Dickstein and Greydanus. [Neural reparameterization improves structural optimization](https://arxiv.org/abs/1909.04240). arXiv:1909.04240 (2019).
