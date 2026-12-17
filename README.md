@@ -2,11 +2,7 @@
 
 **CNN-SIMP** optimizes the copper layout of gradient and shim coils on a prescribed surface. Each run starts from a random latent vector and an untrained convolutional decoder. The physics objective updates both the vector and the decoder weights. No dataset, pretrained model or winding template is required.
 
-This repository accompanies *Topology optimization of MRI coils using an untrained neural network*. It contains the CNN-SIMP implementation and numerical examples.
-
-![Continuous and binary copper layouts from three CNN-SIMP examples](layouts.png)
-
-*Each column shows one symmetry domain. The cylindrical grids use arc length and axial position. The cup grid uses azimuth and polar angle. Gray marks the excluded window. The panels show design coordinates and have different physical scales.*
+It contains the CNN-SIMP implementation and numerical examples.
 
 ## Download the code
 
@@ -65,21 +61,6 @@ with np.load("results/compact-x/result.npz", allow_pickle=False) as result:
     print(density.shape, copper.sum())
 ```
 
-## Reproducibility
-
-The table gives peak-normalized binary field errors for the three commands above. These are individual runs. The seeds and geometries can differ from the selected designs in the manuscript.
-
-| Example | Seed | Original CPU environment, shown above | Clean Windows environment |
-| --- | ---: | ---: | ---: |
-| Compact x gradient | 2 | 2.0544% | 2.0672% |
-| Perforated 2xy shim | 0 | 0.4841% | 0.4841% |
-| Bilateral gradient | 0 | 16.8535% | 15.1722% |
-
-Both environments used Python 3.11.4, NumPy 1.26.4 and SciPy 1.15.2. The original cylinder and shim runs used TensorFlow 2.18.0-dev20240703. The clean environment used the packages in `requirements.txt`. The breast solver uses NumPy and SciPy only. Even with identical seeds and package versions, differences in numerical libraries and floating-point operations can change the optimization trajectory.
-
-Inspect the connectivity status and solver warnings before interpreting any metric. The large conductivity contrast can cause ill-conditioned solves. See the geometry guides for the handling of early stops and intermediate warnings.
-
-These simulations evaluate conductor layouts on symmetry domains. They exclude the complete series connections, supply leads and multi-turn routing. Terminal connectivity alone cannot establish manufacturability or thermal safety.
 
 ## Tests
 
