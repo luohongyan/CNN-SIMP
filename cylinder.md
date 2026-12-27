@@ -1,45 +1,62 @@
 # Cylindrical gradient coils
 
-Run from the repository root with NumPy, SciPy and TensorFlow installed. The CLI uses CPU defaults and respects existing thread and device environment variables.
+Run the commands from the source directory with the dependencies in `requirements.txt`. The smoke check uses two Adam steps on a 32 × 16 mesh with a reduced decoder. An empty thresholded mask is common after two steps.
 
 ```bash
-python -m cnnsimp.cylinder --smoke --steps 2 --seed 0 --out results/check
-python -m cnnsimp.cylinder --scale compact --axis x --seed 2 --out results/compact-x
-python -m cnnsimp.cylinder --scale large --axis z --seed 2 --out results/large-z
+python -m cnnsimp.cylinder --smoke --out results/check
+python -m cnnsimp.cylinder --scale large --axis x --out results/large-x
+python -m cnnsimp.cylinder --scale compact --axis x --out results/compact-x
+python -m cnnsimp.cylinder --protocol repeat --scale compact --axis x --seed 2 --out results/repeat-x
 python -m cnnsimp.cylinder --help
 ```
 
-The first command checks execution on a 32 × 16 mesh with a reduced decoder and a coarse ROI. An empty thresholded mask is common after two steps. Use a separate output directory for each run to keep previous results.
+## Main comparison
 
-## Settings
+The default `--protocol main` implements the CNN-SIMP settings for Table 2. Both sizes support x, y and z gradients. A trainable latent vector of length 128 feeds a dense layer. The convolution kernels are 5 × 5 and the design mesh contains 128 × 80 elements per octant.
 
-These are the fixed-geometry repeat experiments. Both sizes support `x`, `y` and `z`. The default example is compact `x` with seed 2. The repeat protocol uses seeds 0 through 4. A single example need not match a separately selected design.
-
-| Setting | Compact | Large |
+| Parameter | Compact | Large |
 |---|---:|---:|
 | Cylinder radius / full height (mm) | 10 / 20 | 360 / 720 |
 | Spherical ROI diameter (mm) | 12 | 360 |
-| Conductor thickness (mm) | 1 | 3 |
+| Copper thickness (mm) | 1 | 3 |
 | Target gradient (mT/m) | 10 | 40 |
-| Initial feature channels | 16 for x/y, 40 for z | 32 |
+| Decoder output | Element logits | Nodal logits |
+| Initial tensor | 16 × 10 × C | 17 × 11 × 24 |
+| Convolution widths | 4C, 2C, C, C/2, 1 | 64, 32, 16, 1 |
 | Adam learning rate | 0.001 | 0.01 |
-| SciPy L-BFGS-B maxiter | 0 | 80 |
 
-The 128 × 80 mesh covers a quarter circumference and half the cylinder height. A trainable 128-vector feeds a dense layer and a 16 × 10 × C feature tensor. Five convolutional stages use 5 × 5 kernels, spatial offsets, and channel counts 4C, 2C, C, C/2 and 1. Each stage normalizes its input globally and applies tanh before any bilinear resizing. The compact decoder adds 10⁻⁶ to the standard deviation. The large decoder adds it to the variance before taking the square root.
+For compact coils, C is 16 for x and y and 40 for z. Spatial offsets are trainable. The large decoder projects nodal logits with weights proportional to the number of adjacent elements. The projected corner values are averaged within each element. Both designs then use a boundary-normalized cone filter of radius two elements, mean rescaling and clipping to [10⁻⁶, 1].
 
-The sigmoid projection fixes the mean at the requested volume fraction (default 0.10). A boundary-normalized cone filter of radius 2 elements, mean rescaling and clipping to [10⁻⁶, 1] follow. Clipping and binary thresholding can change the final fraction. Conductivity interpolates from 5 × 10⁻¹⁵ to 5.99 × 10⁷ S/m with SIMP exponent 5. The objective adds the squared field residual to the resistance weighted by `--alpha` (default 100), with each term normalized to its value for uniform density. The analytical adjoint supplies density sensitivities for backpropagation.
+The initial seed is 13. The main protocol inherits the system thread settings used by the numerical libraries. The objective combines the squared field residual with a resistance penalty of weight 100, each normalized to its value at uniform density. Conductivity varies from 5 × 10⁻¹⁵ to 5.99 × 10⁷ S/m with SIMP exponent 5. The nominal copper fraction is 0.10. The projection slope increases from 1 to 2, 4 and 8 at updates 120, 240 and 360. The design with the lowest objective among the 480 pre-update Adam evaluations is retained without further refinement.
 
-The default is 480 Adam steps with projection sharpness 1, 2, 4 and 8 over successive 120-step blocks. Full runs then call L-BFGS-B at sharpness 8. The original compact schedule calls SciPy with `maxiter=0`, which can still evaluate line-search trials. Short runs skip this stage. Pass `--lbfgs 0` to explicitly skip it or a positive count to override it. The saved design has the smallest objective among evaluated candidates, including trial points.
+## Repeated initializations
 
-## Reading the output
+The separate study uses `--protocol repeat` with element logits at both scales. The large decoder starts at 16 × 10 × 32 with convolution widths 128, 64, 32, 16 and 1. The default seed is 2.
 
-- `result.npz` contains the octant `density` and `binary` arrays, objective history `losses`, evaluation coordinates `points_m`, and `target_T`, `continuous_field_T` and, when connected, `binary_field_T`. The fields are axial components. Plot `density.T` with the origin at the lower left for horizontal arc length and vertical axial distance.
-- `metrics.json` records geometry, settings, package versions, optimization status, connectivity and calibrated field and electrical metrics. Check `optimization.numerical_stop`. Large conductivity contrasts can make the sparse solve singular. If this happens during optimization, the program warns and returns the best previous finite candidate if available. This is an early stop. Different seeds, numerical libraries and hardware can change the trajectory.
+Full repeat runs include SciPy L-BFGS-B evaluations at projection slope 8. Default maximum iteration counts are 80 for large coils and 0 for compact coils. The latter still allows trial evaluations in SciPy. The best objective includes trial points. Pass `--lbfgs 0` to skip refinement entirely or a positive count to override the limit. Short runs skip refinement by default.
 
-The code fits voltage separately for the continuous and binary designs by least squares on a 13³ grid clipped to the ROI. The fitted voltage is held fixed on a finer 17³ grid clipped to the same sphere. Both grids include shared points. Peak and RMS errors are percentages of the target field magnitude at the ROI pole. The current, voltage and resistance refer to one octant. Power sums the eight idealized octants.
+## Output conventions
 
-At density ≥ 0.5, edge-sharing copper elements form components. The connected copper fraction counts copper in components touching both terminal node sets. A zero fraction gives a null binary evaluation. This test checks terminal connectivity in the design domain. The model excludes external wiring, winding interconnections and supply leads. The outputs are numerical designs for further evaluation.
+`result.npz` stores the octant density, binary mask and loss trace along with the field evaluation arrays. For plots, transpose the density with the origin at the lower left. `metrics.json` records the protocol and optimization status. Numerical differences between environments can alter the optimization trajectory even at the same seed. Check `optimization.numerical_stop` for early termination.
+
+Copper cells have density ≥ 0.5. A conducting path requires edge-connected cells sharing at least one whole edge with each terminal. A single common node is insufficient. Without a path, binary metrics are null.
+
+The voltage is fitted by least squares on the design grid and held fixed on a finer evaluation grid. Peak and RMS field errors are expressed as percentages of the target field at the ROI pole. Current, voltage and resistance labeled `octant` refer to one octant. Total resistive loss includes all eight octants.
+
+For a connected binary layout, magnetic energy and equivalent inductance use both tangential sheet-current components. Each copper element is divided into 3 × 3 patches. The Neumann kernel uses a regularization radius equal to the radius of a disk with one patch's area. FFT autocorrelation sums the interactions across all eight octants, including mutual coupling. The model excludes return paths, interconnections and supply leads.
+
+The reference current I is the octant current and G is the prescribed gradient.
+
+| Key | Definition | Unit |
+|---|---|---|
+| `resistance_total_ohm` | Eight times the octant resistance | Ω |
+| `inductance_uH` | Equivalent inductance L of the modeled sheet | µH |
+| `magnetic_energy_J` | L I² / 2 with L in henries | J |
+| `efficiency_mT_m_A` | G / I | mT m⁻¹ A⁻¹ |
+| `FoM_T2_m2_J` | (G / I)² / L in SI units | T² m⁻² J⁻¹ |
+
+Run `python -m unittest discover -s tests -p "test_cylinder*.py" -v` for the cylindrical tests. A separate Cartesian double sum checks the FFT calculation on a small mesh for all three axes.
 
 ## Method sources
 
-The voltage-driven formulation follows H. Pan et al., *Design of small-scale gradient coils in MRI by using the topology optimization method*, Chinese Physics B 27, 050201 (2018). The decoder draws on S. Hoyer, J. Sohl-Dickstein and S. Greydanus, [Neural reparameterization improves structural optimization](https://arxiv.org/abs/1909.04240) (2019).
+The voltage-driven formulation follows H. Pan et al., *Design of small-scale gradient coils in MRI by using the topology optimization method*, Chinese Physics B 27, 050201 (2018). The decoder draws on S. Hoyer, J. Sohl-Dickstein and S. Greydanus, *Neural reparameterization improves structural optimization* (2019).

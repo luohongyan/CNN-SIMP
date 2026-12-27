@@ -5,10 +5,11 @@ This CPU example generates a quarter-cup copper layout for a local transverse gr
 ```sh
 python -m cnnsimp.breast --smoke --out results/breast-check
 python -m cnnsimp.breast --steps 520 --seed 0 --out results/breast
-python -m unittest discover -s tests -p test_breast.py
+python -m cnnsimp.breast --conductance joule --steps 520 --seed 0 --out results/breast-joule
+python -m unittest discover -s tests -p "test_breast*.py"
 ```
 
-The full run uses the default settings. The two-step smoke test checks execution and can yield multiple disconnected copper components. An explicit `--steps` overrides the smoke-test default. Each run replaces the two output files in the chosen directory.
+The default run follows the main comparison in Table 4. The Joule run is a separate sensitivity test from Section S7 of the Supporting Information. The two-step smoke test checks execution and can yield disconnected copper. An explicit `--steps` overrides the smoke-test default. Use a separate output directory for each run.
 
 ## Problem and optimization
 
@@ -17,7 +18,11 @@ The full run uses the default settings. The two-step smoke test checks execution
 - The Small decoder projects a trainable 128-vector into 16 channels on an 8 × 6 grid. Five stages use tanh, resize factors (1, 2, 2, 2, 1), global normalization, 5 × 5 convolutions with (64, 32, 16, 8, 1) output channels and trainable spatial offsets.
 - A radius-1.8 filter in grid coordinates smooths the logits. The sigmoid shift enforces a 25% copper fraction weighted by physical element area. A common amplitude fits the unit-voltage field to the target by least squares. The objective adds squared field residual and resistance, each normalized by its value at uniform density 0.25, with resistance weight 1.
 - Adam updates the latent vector and all network parameters using the FEM adjoint and decoder reverse pass. The projection slope β doubles every 80 iterations from 1 to 32. The learning rate is 0.02/√β and the gradient norm limit is 10. The saved density is the final evaluated iterate, immediately before the last update.
-- Binary extraction ranks cells by decreasing density and chooses the cumulative area closest to the budget. A new conduction solve and amplitude fit evaluate the binary design. Copper cells must share an edge to be connected. A component touches a terminal when it contains a node on that terminal.
+- Binary extraction ranks cells by decreasing density and chooses the cumulative area closest to the budget. A new conduction solve and amplitude fit evaluate the binary design. Connected copper cells share an edge. A conducting path must share at least one complete mesh edge with each terminal. A single node is insufficient.
+
+## Conductance calculation
+
+The default `--conductance global` evaluates the assembled quadratic form VᵀKV at unit voltage. The optional `--conductance joule` sums local Joule losses at every optimization step and during calibration. Each element uses voltage differences relative to its first node. The adjoint includes the derivative of this subtraction. This formulation reduces cancellation when the conductance is very small. Both modes use the same field and resistance objective.
 
 ## Reading the results
 
@@ -25,9 +30,14 @@ The full run uses the default settings. The two-step smoke test checks execution
 
 `metrics.json` records optimization history, intermediate solver warnings, continuous and binary metrics, and the final binary validity flag. Peak and RMS residuals use the maximum absolute target field as the denominator. Resistance sums eight identical subdomain contributions at the same current magnitude. Power is the resulting resistance times current squared. The signed fitted voltage follows the code's positive potential-gradient convention. The reported current is its magnitude divided by the subdomain resistance.
 
-With Python 3.11.4, NumPy 1.26.4 and SciPy 1.15.2 on the reference CPU, the 520-step run with seed 0 gives one connected copper component, 25.0061% copper area, 16.8535% peak error, 5.0952% RMS error and 14.4914 W estimated loss. Floating-point order and solver libraries can change the optimization trajectory.
+Both 520-step examples with seed 0 produced one connected copper component on the reference CPU using Python 3.11.4, NumPy 1.26.4 and SciPy 1.15.2. Floating-point order and solver libraries can change the optimization trajectory.
 
-**Numerical limitations.** The very large conductivity contrast can produce ill-conditioned intermediate solves. In the reference run, iterations 81 and 82 (zero-based) returned negative numerical resistances. To reproduce the study, the implementation records these states and retains their finite gradient updates. Nonfinite objectives or gradients stop optimization. Inspect `intermediate_state_warnings` even when the final binary design passes the connectivity and electrical checks. A layout without a terminal-spanning component receives no binary field or power estimate.
+| Conductance | Copper area (%) | Peak error (%) | RMS error (%) | Power (W) |
+| --- | ---: | ---: | ---: | ---: |
+| Global | 25.0061 | 16.8535 | 5.0952 | 14.4914 |
+| Joule | 25.0108 | 16.7081 | 4.8629 | 15.5929 |
+
+**Numerical limitations.** The large conductivity contrast can produce ill-conditioned intermediate solves. In the global reference run, iterations 81 and 82 (zero-based) returned negative numerical resistances. The original protocol records these states and retains their finite gradient updates. Conductance stayed positive throughout the Joule run. Nonfinite objectives or gradients stop optimization. Inspect `intermediate_state_warnings` even when the final binary design passes the connectivity and electrical checks. A layout without a terminal-spanning component receives no binary field or power estimate.
 
 These are simulation results on the design ROI. The model omits interconnections, supply leads, and thermal and mechanical effects. Connectivity on the mesh alone cannot establish fabrication readiness.
 
