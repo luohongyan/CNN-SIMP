@@ -2,17 +2,15 @@
 
 **CNN-SIMP** optimizes the copper layout of gradient and shim coils on a prescribed surface. Each run starts from a random latent vector and an untrained convolutional decoder. The physics objective updates both the vector and the decoder weights. No dataset, pretrained model or winding template is required.
 
-Version 0.2.0 includes the main and repeated cylindrical optimizations and reports magnetic energy, equivalent inductance and FoM for connected binary coils. The shim examples use terminals matched to each harmonic. For the breast coil, the optional Joule calculation provides a separate check on the conductance estimate.
+Version 0.3.0 uses Adam throughout. For each target, the reference and repeat runs use the same decoder and update schedule. The source includes English and Chinese comments in the [cylinder network](cnnsimp/cylinder/network.py), [shim network](cnnsimp/shim/network.py) and [breast decoder](cnnsimp/breast/decoder.py).
 
 ## Download the code
 
-**[Download the CNN-SIMP source archive](https://github.com/luohongyan/CNN-SIMP/raw/refs/heads/main/CNN-SIMP.zip)** and extract it. The enclosed `CNN-SIMP` folder contains the Python modules, setup files, geometry guides and tests. If you use GitHub’s **Code → Download ZIP**, extract the enclosed `CNN-SIMP.zip` as well.
-
-An [installable Python wheel](https://github.com/luohongyan/CNN-SIMP/raw/refs/heads/main/cnnsimp-0.2.0-py3-none-any.whl) is also available. Use the source archive for the complete examples and tests.
+Run the examples from a clone of this repository or extract the [source archive](CNN-SIMP.zip). An [installable wheel](cnnsimp-0.3.0-py3-none-any.whl) is available for Python environments with the required dependencies.
 
 ## Quick start
 
-Use **Python 3.11**. Run the following commands from the extracted `CNN-SIMP` folder. Create a clean environment with `python -m venv .venv`, then activate it using `.venv\Scripts\Activate.ps1` in Windows PowerShell or `source .venv/bin/activate` on Linux or macOS.
+Use **Python 3.11**. Run the following commands from the source directory. Create a clean environment with `python -m venv .venv`, then activate it using `.venv\Scripts\Activate.ps1` in Windows PowerShell or `source .venv/bin/activate` on Linux or macOS.
 
 ```bash
 python -m pip install -r requirements.txt
@@ -28,20 +26,20 @@ Only NumPy and SciPy are needed for the breast example. For a lightweight instal
 
 | Example | Design grid | Nominal copper budget | Available targets |
 | --- | --- | --- | --- |
-| [Cylindrical gradient](cylinder.md) | 128 × 80 | 10% | Compact and large cylinders, x, y and z gradients |
-| [Perforated cylindrical shim](shim.md) | 64 × 40 | 464 copper cells | 2xy, xz, yz, x² − y², 2z² − x² − y² |
-| [Bilateral breast gradient](breast.md) | 64 × 48 | 25% by area | Local transverse gradient |
+| [Cylindrical gradient](cnnsimp/cylinder/README.md) | 128 × 80 | 10% | Compact and large cylinders, x, y and z gradients |
+| [Perforated cylindrical shim](cnnsimp/shim/README.md) | 64 × 40 | 464 copper cells | 2xy, xz, yz, x² − y², 2z² − x² − y² |
+| [Bilateral breast gradient](cnnsimp/breast/README.md) | 64 × 48 | 25% by area | Local transverse gradient |
 
 ```bash
 python -m cnnsimp.cylinder --scale compact --axis x --out results/compact-x
-python -m cnnsimp.shim --target 2xy --seed 0 --out results/shim
+python -m cnnsimp.shim --target 2xy --seed 3 --out results/shim
 python -m cnnsimp.breast --seed 0 --out results/breast
 python -m cnnsimp.plot results/compact-x results/shim results/breast --out results/layouts.png
 ```
 
 For a large axial gradient, run `python -m cnnsimp.cylinder --scale large --axis z --out results/large-z`. Each command accepts `--help` for its full settings. The linked example guides explain the boundary conditions, optimization schedules, symmetry operations and error definitions.
 
-The cylindrical and shim examples use the main comparison settings by default. Add `--protocol repeat` for the repeated-initialization study. Examples of the revised terminal and conductance models are shown below.
+The cylindrical and shim examples use the main comparison settings by default. For a different initialization, use `--protocol repeat` with an explicit `--seed`. The breast example takes `--seed` directly. Examples of the revised terminal and conductance models are shown below.
 
 ```bash
 python -m cnnsimp.shim --target x2_minus_y2 --seed 4 --out results/shim-x
@@ -71,10 +69,10 @@ with np.load("results/compact-x/result.npz", allow_pickle=False) as result:
 
 ## Tests
 
-After installing the full requirements, run the numerical checks from the extracted `CNN-SIMP` folder.
+After installing the full requirements, run the numerical checks from the source directory.
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-These checks cover the field calculations and density mappings on small meshes. They include a direct check of the cylindrical inductance integral. Optimization trajectories can vary with numerical libraries and thread settings.
+The tests cover field calculations, density mappings and Adam iterate selection on small meshes. They include a direct check of the cylindrical inductance integral. Optimization trajectories can vary with numerical libraries and thread settings.

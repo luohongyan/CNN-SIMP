@@ -27,17 +27,31 @@ The default `--protocol main` implements the CNN-SIMP settings for Table 2. Both
 
 For compact coils, C is 16 for x and y and 40 for z. Spatial offsets are trainable. The large decoder projects nodal logits with weights proportional to the number of adjacent elements. The projected corner values are averaged within each element. Both designs then use a boundary-normalized cone filter of radius two elements, mean rescaling and clipping to [10⁻⁶, 1].
 
-The initial seed is 13. The main protocol inherits the system thread settings used by the numerical libraries. The objective combines the squared field residual with a resistance penalty of weight 100, each normalized to its value at uniform density. Conductivity varies from 5 × 10⁻¹⁵ to 5.99 × 10⁷ S/m with SIMP exponent 5. The nominal copper fraction is 0.10. The projection slope increases from 1 to 2, 4 and 8 at updates 120, 240 and 360. The design with the lowest objective among the 480 pre-update Adam evaluations is retained without further refinement.
+The reference run uses seed 13. Both protocols inherit the system thread settings. The objective combines the squared field residual with a resistance penalty of weight 100, each normalized to its value at uniform density. Conductivity varies from 5 × 10⁻¹⁵ to 5.99 × 10⁷ S/m with SIMP exponent 5. The nominal copper fraction is 0.10. The projection slope increases from 1 to 2, 4 and 8 at updates 120, 240 and 360. The only optimizer is Adam. Selection uses the lowest finite positive objective at positive conductance among the 480 densities evaluated immediately before each update (indices 0–479).
 
 ## Repeated initializations
 
-The separate study uses `--protocol repeat` with element logits at both scales. The large decoder starts at 16 × 10 × 32 with convolution widths 128, 64, 32, 16 and 1. The default seed is 2.
+Use `--protocol repeat` for one run with a different initialization. The default seed for this option is 2. With an explicit seed, both protocols use exactly the same numerical settings. The five cylindrical repeats in Table S3 used seeds 0–4. Keep the axis, mesh and all other parameters fixed. For example, run this from the source directory with Python.
 
-Full repeat runs include SciPy L-BFGS-B evaluations at projection slope 8. Default maximum iteration counts are 80 for large coils and 0 for compact coils. The latter still allows trial evaluations in SciPy. The best objective includes trial points. Pass `--lbfgs 0` to skip refinement entirely or a positive count to override the limit. Short runs skip refinement by default.
+```python
+import subprocess
+import sys
+
+for seed in range(5):
+    subprocess.run([
+        sys.executable, "-m", "cnnsimp.cylinder", "--scale", "large",
+        "--axis", "x", "--protocol", "repeat", "--seed", str(seed),
+        "--out", f"results/large-x-{seed}",
+    ], check=True)
+```
+
+The reference cylindrical runs used TensorFlow 2.18.0-dev20240703 on a Windows CPU. The installation file pins the stable TensorFlow 2.17.1 distribution. Library versions and thread counts can affect the optimization trajectory.
+
+When a current path nearly disappears, roundoff in the unit-voltage conductance can produce a negative trial value. These trials contribute to the Adam trajectory but cannot be selected. The solver records their zero-based indices in `optimization.excluded_indices`. It stops on a failed numerical solve or a nonfinite objective or adjoint gradient and returns the best eligible iterate so far. If none exists, it raises an error.
 
 ## Output conventions
 
-`result.npz` stores the octant density, binary mask and loss trace along with the field evaluation arrays. For plots, transpose the density with the origin at the lower left. `metrics.json` records the protocol and optimization status. Numerical differences between environments can alter the optimization trajectory even at the same seed. Check `optimization.numerical_stop` for early termination.
+`result.npz` stores the octant density, binary mask and loss trace along with the field evaluation arrays. For plots, transpose the density with the origin at the lower left. `metrics.json` records the protocol and optimization status. Check `optimization.numerical_stop` for early termination.
 
 Copper cells have density ≥ 0.5. A conducting path requires edge-connected cells sharing at least one whole edge with each terminal. A single common node is insufficient. Without a path, binary metrics are null.
 

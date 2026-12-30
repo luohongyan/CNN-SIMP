@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cnnsimp"
+version = "0.3.0"
+description = "Untrained neural parameterization for MRI gradient and shim coil topology optimization"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.26,<2", "scipy>=1.11,<1.16"]
+
+[project.optional-dependencies]
+tensorflow = ["tensorflow==2.17.1", "keras==3.8.0"]
+plot = ["matplotlib>=3.7,<3.10"]
+test = ["tensorflow==2.17.1", "keras==3.8.0", "matplotlib>=3.7,<3.10"]
+
+[tool.setuptools.packages.find]
+include = ["cnnsimp", "cnnsimp.*"]
+
+[tool.setuptools.package-data]
+"*" = ["README.md"]
