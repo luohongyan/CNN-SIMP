@@ -2,7 +2,6 @@
 
 **CNN-SIMP** optimizes the copper layout of gradient and shim coils on a prescribed surface. Each run starts from a random latent vector and an untrained convolutional decoder. The physics objective updates both the vector and the decoder weights. No dataset, pretrained model or winding template is required.
 
-Version 0.3.0 uses Adam throughout. For each target, the reference and repeat runs use the same decoder and update schedule. The source includes English and Chinese comments in the [cylinder network](cnnsimp/cylinder/network.py), [shim network](cnnsimp/shim/network.py) and [breast decoder](cnnsimp/breast/decoder.py).
 
 ## Download the code
 
